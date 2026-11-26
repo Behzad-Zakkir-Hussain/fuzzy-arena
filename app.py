@@ -34,9 +34,13 @@ st.set_page_config(
 )
 
 
+_CACHE_VERSION = 2
+
+
 @st.cache_resource(show_spinner="Loading dictionary and fitting all 9 fuzzy matchers...")
-def load_resources() -> tuple[pd.DataFrame, list[BaseFuzzyMatcher]]:
+def load_resources(cache_version: int = _CACHE_VERSION) -> tuple[pd.DataFrame, list[BaseFuzzyMatcher]]:
     """Load the frequency dictionary and fit all matching methods once."""
+    _ = cache_version
     dict_df = load_dictionary()
     methods = build_all_methods()
     for matcher in methods:
@@ -107,6 +111,17 @@ def render_sentence_cards(methods: list[BaseFuzzyMatcher], sentence: str) -> Non
     for start in range(0, len(methods), cols_per_row):
         cols = st.columns(cols_per_row)
         for col, matcher in zip(cols, methods[start : start + cols_per_row]):
+            if not hasattr(matcher, "correct_sentence_tokens"):
+                with col:
+                    with st.container(border=True):
+                        st.markdown(f"**{matcher.name}**")
+                        st.error(
+                            f"`{type(matcher).__name__}` is missing `correct_sentence_tokens`. "
+                            "Clear Streamlit's resource cache (press `C` or menu -> Clear cache) "
+                            "and restart the app."
+                        )
+                continue
+
             t0 = time.perf_counter()
             token_results = matcher.correct_sentence_tokens(sentence)
             latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -148,7 +163,7 @@ def main() -> None:
         "matching methods on real and synthetic typos."
     )
 
-    dict_df, methods = load_resources()
+    dict_df, methods = load_resources(_CACHE_VERSION)
 
     tab_live, tab_bench, tab_synth = st.tabs(
         ["Interactive Matcher", "Benchmark Results", "Random Synthetic Typo"]
