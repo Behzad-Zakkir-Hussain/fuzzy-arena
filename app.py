@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import random
 import time
 
@@ -99,6 +100,46 @@ def render_method_cards(
     return results_meta
 
 
+def render_sentence_cards(methods: list[BaseFuzzyMatcher], sentence: str) -> None:
+    """Correct a sentence across all methods and show side-by-side highlighted outputs."""
+    cols_per_row = 3
+
+    for start in range(0, len(methods), cols_per_row):
+        cols = st.columns(cols_per_row)
+        for col, matcher in zip(cols, methods[start : start + cols_per_row]):
+            t0 = time.perf_counter()
+            token_results = matcher.correct_sentence_tokens(sentence)
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+
+            changes = [(orig, corr) for orig, corr, changed in token_results if changed]
+            rendered_parts: list[str] = []
+            for orig, corr, changed in token_results:
+                safe_corr = html.escape(corr)
+                if changed:
+                    safe_orig = html.escape(orig)
+                    rendered_parts.append(
+                        f'<mark style="background-color: #fde047; color: #111827; '
+                        f'padding: 1px 5px; border-radius: 4px; font-weight: 600;" '
+                        f'title="Original: {safe_orig}">{safe_corr}</mark>'
+                    )
+                else:
+                    rendered_parts.append(safe_corr)
+
+            with col:
+                with st.container(border=True):
+                    st.markdown(f"**{matcher.name}**")
+                    st.caption(
+                        f"Latency: `{latency_ms:.2f} ms` · "
+                        f"Corrected: `{len(changes)}` token(s)"
+                    )
+                    st.markdown(" ".join(rendered_parts), unsafe_allow_html=True)
+                    if changes:
+                        diffs = ", ".join(f"`{orig}` → `{corr}`" for orig, corr in changes)
+                        st.caption(diffs)
+                    else:
+                        st.caption("_No changes_")
+
+
 def main() -> None:
     """Render the Fuzzy Method Arena Streamlit interface."""
     st.title("Fuzzy Method Arena")
@@ -116,21 +157,30 @@ def main() -> None:
     with tab_live:
         col_input, col_k = st.columns([3, 1])
         with col_input:
-            query = st.text_input(
-                "Enter a misspelled word",
+            raw_query = st.text_input(
+                "Enter a misspelled word or sentence",
                 value="recieve",
-                placeholder="e.g., recieve, seperate, accomodate, telefone",
-            ).strip().lower()
+                placeholder="e.g., recieve, or a sentence like: best fonts for data sciene cv",
+            )
         with col_k:
             k = st.slider("Top-k suggestions", min_value=1, max_value=10, value=TOP_K)
 
+        query = raw_query.strip()
         if query:
-            in_dict = query in set(dict_df["word"])
-            if in_dict:
-                st.info(f"`{query}` is already in the dictionary; showing nearest neighbors.")
-            render_method_cards(methods, query=query, k=k)
+            if any(ch.isspace() for ch in query):
+                st.info(
+                    "Input contains spaces — it will be treated as a **sentence**. "
+                    "Dictionary words stay unchanged, and unknown tokens use each method's Top-1 suggestion."
+                )
+                render_sentence_cards(methods, sentence=query)
+            else:
+                query_lc = query.lower()
+                in_dict = query_lc in set(dict_df["word"])
+                if in_dict:
+                    st.info(f"`{query_lc}` is already in the dictionary; showing nearest neighbors.")
+                render_method_cards(methods, query=query_lc, k=k)
         else:
-            st.warning("Type a word above to compare suggestions across all methods.")
+            st.warning("Type a word or sentence above to compare suggestions across all methods.")
 
     with tab_bench:
         if not (

@@ -47,6 +47,12 @@ def mini_dictionary() -> pd.DataFrame:
         ("banana", 500_000),
         ("sitting", 750_000),
         ("kitten", 400_000),
+        ("best", 3_500_000),
+        ("fonts", 350_000),
+        ("for", 9_000_000),
+        ("data", 2_800_000),
+        ("science", 2_100_000),
+        ("cv", 180_000),
     ]
     return pd.DataFrame(words, columns=["word", "freq"])
 
@@ -117,3 +123,30 @@ def test_methods_return_at_most_k_and_recieve_smoke(mini_dictionary: pd.DataFram
 
     # Most methods should retrieve 'receive' in top-5 for 'recieve'
     assert hits >= 7
+
+
+def test_sentence_correction_best_fonts_data_sciene_cv(mini_dictionary: pd.DataFrame) -> None:
+    """Ensure sentence correction keeps dictionary words intact and fixes 'sciene' -> 'science'."""
+    sentence = "best fonts for data sciene cv"
+    methods = [m.fit(mini_dictionary) for m in build_all_methods()]
+
+    expected_correctors = {
+        "Levenshtein",
+        "Damerau-Levenshtein",
+        "Jaro-Winkler",
+        "Char-Trigram TF-IDF",
+        "SymSpell",
+        "Keyboard-Aware Edit",
+        "Norvig Noisy Channel",
+    }
+
+    for matcher in methods:
+        tokens = matcher.correct_sentence_tokens(sentence)
+        # Every known dictionary token remains unchanged
+        for idx, known in ((0, "best"), (1, "fonts"), (2, "for"), (3, "data"), (5, "cv")):
+            assert tokens[idx] == (known, known, False)
+
+        if matcher.name in expected_correctors:
+            assert tokens[4] == ("sciene", "science", True)
+            assert matcher.correct_sentence(sentence) == "best fonts for data science cv"
+

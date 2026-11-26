@@ -129,6 +129,7 @@ class BaseFuzzyMatcher(ABC):
 
     def __init__(self) -> None:
         self.words: list[str] = []
+        self.vocab: set[str] = set()
         self.freq_map: dict[str, int] = {}
         self.total_freq: int = 0
         self._words_by_len: dict[int, list[str]] = {}
@@ -140,6 +141,7 @@ class BaseFuzzyMatcher(ABC):
             ["freq", "word"], ascending=[False, True]
         ).reset_index(drop=True)
         self.words = ordered["word"].astype(str).tolist()
+        self.vocab = set(self.words)
         freqs = ordered["freq"].astype(int).tolist()
         self.freq_map = dict(zip(self.words, freqs))
         self.total_freq = int(sum(freqs))
@@ -174,6 +176,29 @@ class BaseFuzzyMatcher(ABC):
     @abstractmethod
     def suggest(self, query: str, k: int = TOP_K) -> list[str]:
         """Return up to `k` candidate dictionary words for `query`."""
+
+    def correct_sentence_tokens(self, sentence: str) -> list[tuple[str, str, bool]]:
+        """Correct a whitespace-tokenized sentence using top-1 suggestions for unknown tokens.
+
+        Tokens already in the dictionary are kept unchanged. Returns a list of
+        `(original_token, corrected_token, was_corrected)` tuples.
+        """
+        results: list[tuple[str, str, bool]] = []
+        for token in sentence.strip().split():
+            token_lc = token.lower()
+            if token_lc in self.vocab:
+                results.append((token, token, False))
+                continue
+            preds = self.suggest(token_lc, k=1)
+            if preds and preds[0] != token_lc:
+                results.append((token, preds[0], True))
+            else:
+                results.append((token, token, False))
+        return results
+
+    def correct_sentence(self, sentence: str) -> str:
+        """Return the corrected sentence string with unknown tokens replaced by top-1."""
+        return " ".join(out_tok for _, out_tok, _ in self.correct_sentence_tokens(sentence))
 
 
 class _RapidFuzzDistanceMatcher(BaseFuzzyMatcher):
