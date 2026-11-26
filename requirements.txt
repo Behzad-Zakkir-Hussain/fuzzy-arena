@@ -1,0 +1,12 @@
+numpy
+pandas
+matplotlib
+seaborn
+rapidfuzz
+jellyfish
+symspellpy
+scikit-learn
+streamlit
+tqdm
+requests
+pytest

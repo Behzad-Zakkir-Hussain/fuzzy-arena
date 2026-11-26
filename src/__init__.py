@@ -1,0 +1,1 @@
+"""Fuzzy Method Arena package."""
