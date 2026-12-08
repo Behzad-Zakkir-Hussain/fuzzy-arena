@@ -4,7 +4,6 @@ venv/
 
 # Python cache
 __pycache__/
-data/raw/
 *.pyc
 .pytest_cache/
 
@@ -13,6 +12,3 @@ data/raw/
 
 # System files
 .DS_Store
-
-# Raw datasets
-data/raw/
